@@ -10,7 +10,7 @@ concurrency:
   group: nifty-paper
   cancel-in-progress: false
 permissions:
-  contents: read
+  contents: write
 jobs:
   paper:
     if: github.repository == 'sksi45/vectorbt'
@@ -23,6 +23,37 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install -q pandas numpy requests
+      - name: Restore paper portfolio
+        run: |
+          if git ls-remote --exit-code origin refs/heads/nifty-reports; then
+            git fetch --depth=1 origin refs/heads/nifty-reports
+            git worktree add --detach reports FETCH_HEAD
+            test -s reports/ledger.json
+          else
+            test "$?" = 2
+            git init -b nifty-reports reports
+          fi
+      - name: Install the fork and report dependencies
+        run: python -m pip install -q . tabulate
       - name: Check session and fetch market history
         run: python -u nifty/prices.py
+      - name: Run ten strategies and settle paper trades
+        run: python -u nifty/paper.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nifty-paper-${{ github.run_id }}
+          path: |
+            reports/*.csv
+            reports/README.md
+          retention-days: 60
+      - name: Publish dashboard and ledger on dedicated branch
+        env:
+          REPORT_TOKEN: ${{ github.token }}
+        run: |
+          cd reports
+          git add -- *.csv *.md ledger.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Update virtual NSE report [skip ci]"
+          auth=$(printf 'x-access-token:%s' "$REPORT_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push "https://github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/nifty-reports
