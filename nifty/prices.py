@@ -1,0 +1,85 @@
+"""Download daily bars and verify the actual NSE session before analysis."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import datetime as dt
+import io, re, time
+from zoneinfo import ZoneInfo
+from urllib.parse import quote
+import pandas as pd
+import numpy as np
+import requests
+
+IST = ZoneInfo("Asia/Kolkata")
+now = dt.datetime.now(IST)
+target = now.date() - dt.timedelta(days=int(now.hour < 16))
+while target.weekday() >= 5:
+    target -= dt.timedelta(days=1)
+folder = Path("bars")
+folder.mkdir(exist_ok=True)
+headers = {"User-Agent": "Mozilla/5.0 (compatible; NSE-paper-research/1.0)"}
+
+def constituents():
+    for host in ("www.niftyindices.com", "niftyindices.com", "nsearchives.nseindia.com"):
+        try:
+            url = "https://" + host + "/content/indices/ind_nifty500list.csv"
+            res = requests.get(url, timeout=12, headers=headers)
+            res.raise_for_status()
+            df = pd.read_csv(io.BytesIO(res.content))
+            syms = sorted(set(df.Symbol.str.strip()))
+            assert 490 <= len(syms) <= 510 and all(re.fullmatch(r"[A-Z0-9&.\-]+", t) for t in syms)
+            print("Constituents", url, len(syms), flush=True)
+            return syms
+        except Exception as e:
+            print("List error", host, str(e)[:150], flush=True)
+    raise RuntimeError("No validated Nifty 500 list")
+
+def get(t):
+    file = folder / (t + ".csv")
+    if file.exists() and pd.read_csv(file).date.iloc[-1] == str(target):
+        return True
+    sym = "^NSEI" if t == "_index" else t + ".NS"
+    for i in range(2):
+        try:
+            time.sleep(.24 + i)
+            res = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/" + quote(sym,safe=""),
+                params={"range":"10y","interval":"1d","events":"div,splits"},headers=headers,timeout=12)
+            if res.status_code == 429:
+                raise RuntimeError("Provider rate limit")
+            res.raise_for_status()
+            obj = res.json()["chart"]["result"][0]
+            meta = obj["meta"]
+            assert meta["currency"] == "INR" and meta["symbol"].upper() == sym
+            d = pd.DataFrame(obj["indicators"]["quote"][0])
+            d["date"] = pd.to_datetime(obj["timestamp"],unit="s",utc=True).tz_convert(IST).date
+            d = d[d.date <= target].drop_duplicates("date",keep="last").sort_values("date").copy()
+            if d.empty:
+                raise ValueError("No bars")
+            stamp = dt.datetime.fromtimestamp(meta["regularMarketTime"], IST)
+            ix = d.index[-1]
+            if pd.isna(d.at[ix,"close"]) and stamp.date()==d.at[ix,"date"] and stamp.hour*60+stamp.minute>=930:
+                d.at[ix,"close"] = meta["regularMarketPrice"]
+            if t=="_index":
+                d["volume"]=1
+            d = d[(d.low>0)&(d.volume>0)&(d.open>=d.low)&(d.high>=d.open)&(d.close>=d.low)&(d.close<=d.high)]
+            if d.empty:
+                raise ValueError("No valid OHLC")
+            d.tail(1550).to_csv(file,index=False,columns=["date","open","high","low","close","volume"])
+            if d.date.iloc[-1] == target:
+                return True
+            err = "Latest valid date "+str(d.date.iloc[-1])
+        except Exception as e:
+            err = str(e)[:150]
+    print("Unavailable",t,err,flush=True)
+    return False
+
+if __name__ == "__main__":
+    print("Target",target,flush=True)
+    syms = constituents()
+    if not get("_index"):
+        raise RuntimeError("No Nifty 50 close for requested session (holiday or delayed feed)")
+    pd.Series(syms,name="symbol").to_csv(folder/"universe.csv",index=False)
+    with ThreadPoolExecutor(6) as pool:
+        good = list(pool.map(get,syms))
+    print("Fresh",sum(good),"/",len(syms),flush=True)
+    if sum(good) < .95*len(syms):
+        raise RuntimeError("Insufficient coverage")
