@@ -31,9 +31,9 @@ missing = sorted(set(universe)-set(fresh))
 if len(fresh)<.95*len(universe):
     raise ValueError("Latest session coverage below 95%")
 def ma(n):
-    return vbt.MA.run(c,window=n).ma
+    return vbt.MA.run(c,window=n).ma.set_axis(c.columns,axis=1)
 m20,m50,m200 = map(ma,[20,50,200])
-rsi = vbt.RSI.run(c,window=14).rsi
+rsi = vbt.RSI.run(c,window=14).rsi.set_axis(c.columns,axis=1)
 def cross(a,b):
     return (a>b)&(a.shift()<=b.shift()) if hasattr(b,"shift") else (a>b)&(a.shift()<=b)
 macd = c.ewm(span=12,adjust=False,min_periods=12).mean()-c.ewm(span=26,adjust=False,min_periods=26).mean()
