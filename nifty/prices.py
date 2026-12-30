@@ -28,12 +28,12 @@ def constituents():
             syms = sorted(set(df.Symbol.str.strip()))
             assert 490 <= len(syms) <= 510 and all(re.fullmatch(r"[A-Z0-9&.\-]+", t) for t in syms)
             print("Constituents", url, len(syms), flush=True)
-            return syms
+            return syms, dict(zip(df.Symbol.str.strip(),df.Series.str.strip())) if 'Series' in df else dict.fromkeys(syms,'EQ')
         except Exception as e:
             print("List error", host, str(e)[:150], flush=True)
     raise RuntimeError("No validated Nifty 500 list")
 
-def official():
+def official(target=target):
     import zipfile
     prefix = "https://nsearchives.nseindia.com/"
     for zipped in [True,False]:
@@ -51,9 +51,13 @@ def official():
             data=data[fields].copy()
             data.columns=["symbol","series","date","open","high","low","close","volume"]
             data.date=pd.to_datetime(data.date.str.strip(),format="mixed").dt.date
-            data=data[(data.date==target)&(data.series.str.strip()=="EQ")].drop(columns="series")
             data.symbol=data.symbol.str.strip()
-            assert len(data)>1000
+            data=data[(data.date==target)&data.symbol.isin(series)].copy()
+            data.series=data.series.str.strip()
+            data=data[(data.series==data.symbol.map(series))|data.series.isin(["RR","IV","SM","BE","EQ"])]
+            data["preferred"]=data.series==data.symbol.map(series)
+            data=data.sort_values("preferred").drop_duplicates("symbol",keep="last").drop(columns=["series","preferred"])
+            assert len(data)>450
             print("NSE daily file",url,len(data),flush=True)
             return data.set_index("symbol").to_dict("index")
         except Exception as e:
@@ -103,13 +107,32 @@ def get(t):
 
 if __name__ == "__main__":
     print("Target",target,flush=True)
-    syms = constituents()
+    syms, series = constituents()
     daily=official()
     if not get("_index"):
         raise RuntimeError("No Nifty 50 close for requested session (holiday or delayed feed)")
     pd.Series(syms,name="symbol").to_csv(folder/"universe.csv",index=False)
     with ThreadPoolExecutor(6) as pool:
         good = list(pool.map(get,syms))
+    # A newly listed member may lack Yahoo history. Recover a bounded window
+    # from the exchange. Leave longer lookbacks unavailable until sufficient data.
+    absent = {t:[daily[t]] for t,ok in zip(syms,good) if not ok and t in daily}
+    if 0<len(absent)<=8:
+        print("Using short NSE history",sorted(absent),flush=True)
+        sessions = pd.read_csv(folder/"_index.csv").date.iloc[-23:-1].tolist()
+        for date in reversed(sessions):
+            time.sleep(.4)
+            old=official(dt.date.fromisoformat(date))
+            for t in absent:
+                if t in old:
+                    absent[t].append(old[t])
+            if not old:
+                break
+        for t,rows in absent.items():
+            bars=pd.DataFrame(rows).sort_values("date")
+            if len(bars)>=10 and (bars.volume>0).all() and (bars.low>0).all() and bars.close.between(bars.low,bars.high).all() and bars.open.between(bars.low,bars.high).all():
+                bars.to_csv(folder/(t+".csv"),index=False)
+                good[syms.index(t)]=True
     print("Fresh",sum(good),"/",len(syms),flush=True)
     if sum(good) < .95*len(syms):
         raise RuntimeError("Insufficient coverage")
