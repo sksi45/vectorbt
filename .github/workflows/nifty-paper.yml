@@ -1,0 +1,28 @@
+name: Nifty 500 paper lab
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/nifty-paper.yml', 'nifty/**']
+  schedule:
+    - cron: '0 12 * * 1-5'
+concurrency:
+  group: nifty-paper
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  paper:
+    if: github.repository == 'sksi45/vectorbt'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -q pandas numpy requests
+      - name: Check session and fetch market history
+        run: python -u nifty/prices.py
