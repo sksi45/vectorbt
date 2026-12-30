@@ -1,6 +1,6 @@
 # Nifty 500 paper trial · 2026-12-29
 
-Fresh closes 497/500 · Virtual equity ₹100,000.00 · Net P&L ₹0.00
+Fresh closes 500/500 · Virtual equity ₹100,000.00 · Net P&L ₹0.00
 
 ## Pending simulations
 
@@ -39,7 +39,7 @@ Ranked by historical three-session mean return above the Nifty 50 in percentage 
 | Relative momentum   |      3 |     17822 |     42.54 |      -0.32 |        -0.59 |        0.01 |       -0.33 |     -4.80 |
 | MACD cross          |      3 |     22033 |     43.09 |      -0.24 |        -0.53 |        0.10 |       -0.35 |     -4.67 |
 | 52-week breakout    |      3 |      6347 |     42.32 |      -0.34 |        -0.63 |        0.03 |       -0.37 |     -5.42 |
-| Volume surge        |      3 |     47808 |     42.68 |      -0.32 |        -0.60 |        0.06 |       -0.38 |     -4.98 |
+| Volume surge        |      3 |     47809 |     42.68 |      -0.32 |        -0.60 |        0.06 |       -0.38 |     -4.98 |
 | 20-day breakout     |      3 |     21475 |     42.02 |      -0.38 |        -0.62 |        0.02 |       -0.40 |     -5.07 |
 | RSI recovery        |      3 |     16684 |     42.18 |      -0.39 |        -0.57 |        0.06 |       -0.45 |     -4.69 |
 | Range expansion     |      3 |      2383 |     38.90 |      -0.56 |        -0.64 |       -0.02 |       -0.54 |     -3.89 |
@@ -48,4 +48,4 @@ Signal window from 2021-12-29 to 2026-12-29. New matches only. Enter next open a
 
 Independent historical observations may overlap. Today's constituents introduce survivorship bias. Prices use Yahoo daily bars without dividend adjustment. Results are in-sample and do not predict future returns. Paper orders only.
 
-Missing current prices: BAGMANE, BIRET, EMBASSY
+Missing current prices: none
